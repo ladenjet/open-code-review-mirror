@@ -3,50 +3,32 @@
 把 GitHub 上游 [`alibaba/open-code-review`](https://github.com/alibaba/open-code-review) 自动镜像到
 Gitee [`jetzhu_596/open-code-review`](https://gitee.com/jetzhu_596/open-code-review)。
 
-同步内容：全部分支（refs/heads）、全部标签（refs/tags）、全部提交。上游删除的分支/标签会在 Gitee 上同步删除。
+- 同步内容：全部分支（refs/heads）、全部标签（refs/tags）、全部提交
+- 上游删除的分支/标签会在 Gitee 上同步删除（`push --prune`）
+- 运行位置：GitHub 公开仓库 [`ladenjet/open-code-review-mirror`](https://github.com/ladenjet/open-code-review-mirror) 的 Actions
+- 频率：每 30 分钟一次（`mirror.yml`），也可在 Actions 页手动 `Run workflow`
+- 每次同步后会对比上游与 Gitee 的 heads/tags，不一致则任务失败
 
-执行方式：GitHub Actions 定时任务，每 30 分钟一次，也可手动触发。公开仓库的 Actions 不消耗私有仓库额度。
+## 已配置项
 
-另外 `keepalive.yml` 每月产生一次空提交：GitHub 会在仓库连续 60 天无提交时自动停用定时工作流，这个心跳提交用于避免同步被静默停掉。
+| 项目 | 值 |
+| --- | --- |
+| GitHub 仓库 | `ladenjet/open-code-review-mirror`（public） |
+| GitHub Secret | `GITEE_TOKEN`：Gitee 私人令牌，用于推送 |
+| Gitee 目标仓库 | `jetzhu_596/open-code-review` |
 
-## 一次性配置
+GitHub 公开仓库的 Actions 不消耗私有仓库额度。
 
-### 1. 建 GitHub 仓库
+## 为什么用 Gitee 私人令牌而不是部署公钥
 
-在 GitHub 新建一个**公开**仓库，例如 `open-code-review-mirror`（不要 fork 上游，不要放业务代码）。仓库里只需要本目录的 `.github/workflows/mirror.yml`。
+Gitee 的「部署公钥」只支持 pull/fetch，推送会报 `DeployKey does not support push code`。
+推送必须用 Gitee 私人令牌（个人设置 → 私人令牌，勾选 `projects`）。该令牌是账号级的，能访问你名下所有仓库。
 
-### 2. 配置 Gitee 部署公钥（写权限）
+## 令牌轮换
 
-`.secrets/gitee_deploy_key.pub` 是公钥，把它加到 Gitee：
-
-1. 打开 https://gitee.com/jetzhu_596/open-code-review
-2. 「管理」→「部署公钥管理」→「添加部署公钥」
-3. 粘贴公钥内容，勾选「启用推送权限」，保存
-
-> 部署公钥只能操作这一个仓库，比账号级私人令牌安全。
-
-### 3. 配置 GitHub Secret
-
-在 GitHub 仓库：`Settings` → `Secrets and variables` → `Actions` → `New repository secret`
-
-- Name: `GITEE_DEPLOY_KEY`
-- Secret: `.secrets/gitee_deploy_key` 的**完整内容**（含 `-----BEGIN OPENSSH PRIVATE KEY-----` 和结尾换行）
-
-### 4. 推上 workflow
-
-```bash
-cd ~/open-code-review-mirror
-git remote add origin git@github.com:<你的GitHub用户名>/open-code-review-mirror.git
-git push -u origin main
-```
-
-也可以直接在 GitHub 网页上创建 `.github/workflows/mirror.yml` 并粘贴内容。
-
-### 5. 启用并手动跑一次
-
-GitHub 仓库 `Actions` 标签页 → 若提示工作流被禁用，点「I understand my workflows, go ahead and enable them」→ 选「Mirror upstream to Gitee」→ `Run workflow`。
-
-跑完看日志最后一步：应输出类似 `同步完成：195 个 heads/tags 与上游一致`。
+1. Gitee「设置 → 私人令牌」生成新令牌（勾 `projects`），旧的先别删
+2. 更新 GitHub 仓库 Secret `GITEE_TOKEN`
+3. 手动跑一次 workflow，确认成功后再删除旧令牌
 
 ## 日常验证
 
@@ -64,9 +46,8 @@ git ls-remote --tags https://gitee.com/jetzhu_596/open-code-review.git | wc -l
 
 ## 注意
 
-- 这个 Gitee 仓库是**只读镜像**，不要直接在上面提交代码，下次同步会被覆盖。
-- 定时任务不是实时的，GitHub 的高峰期可能额外延迟几分钟；需要立刻同步就手动 `Run workflow`。
-- 长期没人管的话，`keepalive.yml` 保证定时任务不被 GitHub 自动停用；如果把它删了，记得每 60 天内手动跑一次或提交一次。
-- 同步用 `git push --prune`，会删除 Gitee 上上游已不存在的分支和标签。
-- 仓库约 62 MB（GitHub 统计的 packed 大小），每次运行完整克隆上游，运行耗时通常在几分钟内。
-- 部署私钥只用于该仓库，泄露后到 Gitee 删除该部署公钥即可失效，再按上面步骤换新密钥。
+- Gitee 仓库是**只读镜像**，不要直接在上面提交，下次同步会被覆盖。
+- GitHub 会在仓库连续 60 天无提交时自动停用定时工作流；`keepalive.yml` 每月产生一次提交来避免这个问题。
+- 定时任务不实时，GitHub 高峰期可能延迟几分钟；需要立刻同步就手动 `Run workflow`。
+- 每次运行完整克隆上游（约 62 MB），耗时通常几分钟内。
+- 同步是单向 GitHub → Gitee；不要期待 Gitee 的改动回流。
