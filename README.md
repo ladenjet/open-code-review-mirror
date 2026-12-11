@@ -7,6 +7,8 @@ Gitee [`jetzhu_596/open-code-review`](https://gitee.com/jetzhu_596/open-code-rev
 
 执行方式：GitHub Actions 定时任务，每 30 分钟一次，也可手动触发。公开仓库的 Actions 不消耗私有仓库额度。
 
+另外 `keepalive.yml` 每月产生一次空提交：GitHub 会在仓库连续 60 天无提交时自动停用定时工作流，这个心跳提交用于避免同步被静默停掉。
+
 ## 一次性配置
 
 ### 1. 建 GitHub 仓库
@@ -64,6 +66,7 @@ git ls-remote --tags https://gitee.com/jetzhu_596/open-code-review.git | wc -l
 
 - 这个 Gitee 仓库是**只读镜像**，不要直接在上面提交代码，下次同步会被覆盖。
 - 定时任务不是实时的，GitHub 的高峰期可能额外延迟几分钟；需要立刻同步就手动 `Run workflow`。
+- 长期没人管的话，`keepalive.yml` 保证定时任务不被 GitHub 自动停用；如果把它删了，记得每 60 天内手动跑一次或提交一次。
 - 同步用 `git push --prune`，会删除 Gitee 上上游已不存在的分支和标签。
 - 仓库约 62 MB（GitHub 统计的 packed 大小），每次运行完整克隆上游，运行耗时通常在几分钟内。
 - 部署私钥只用于该仓库，泄露后到 Gitee 删除该部署公钥即可失效，再按上面步骤换新密钥。
