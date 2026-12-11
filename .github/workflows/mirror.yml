@@ -15,7 +15,7 @@ concurrency:
 
 env:
   UPSTREAM_URL: https://github.com/alibaba/open-code-review.git
-  MIRROR_URL: https://gitee.com/jetzhu_596/open-code-review.git
+  MIRROR_REPO: jetzhu_596/open-code-review
   MIRROR_USER: jetzhu_596
   GIT_TERMINAL_PROMPT: "0"
 
@@ -38,29 +38,24 @@ jobs:
           GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
         run: |
           set -euo pipefail
-          # Gitee 部署公钥只允许拉取，推送必须用私人令牌；令牌经 Basic 头传递，不写进 URL 和日志
-          auth="$(printf '%s' "${MIRROR_USER}:${GITEE_TOKEN}" | base64 -w0)"
-          header="AUTHORIZATION: basic ${auth}"
+          # Gitee 的部署公钥只允许拉取，推送必须用私人令牌。
+          # 凭据放在 URL 里由 git 转成 Basic 认证；git 输出时会自动脱敏，Actions 也会屏蔽 Secret 原文。
+          mirror_url="https://${MIRROR_USER}:${GITEE_TOKEN}@gitee.com/${MIRROR_REPO}.git"
 
           rm -rf mirror.git
           git clone --mirror --quiet "${UPSTREAM_URL}" mirror.git
           cd mirror.git
 
           # 只推 heads 与 tags；--prune 会删除上游已不存在的分支/标签，保证完全镜像
-          git -c "http.https://gitee.com/.extraheader=${header}" push --prune "${MIRROR_URL}" \
+          git push --prune "${mirror_url}" \
             "+refs/heads/*:refs/heads/*" \
             "+refs/tags/*:refs/tags/*"
 
       - name: Verify mirror
-        env:
-          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
         run: |
           set -euo pipefail
-          auth="$(printf '%s' "${MIRROR_USER}:${GITEE_TOKEN}" | base64 -w0)"
-          header="AUTHORIZATION: basic ${auth}"
-
           upstream="$(git ls-remote --refs --heads --tags "${UPSTREAM_URL}" | sort)"
-          mirror="$(git -c "http.https://gitee.com/.extraheader=${header}" ls-remote --refs --heads --tags "${MIRROR_URL}" | sort)"
+          mirror="$(git ls-remote --refs --heads --tags "https://gitee.com/${MIRROR_REPO}.git" | sort)"
           if [ "${upstream}" != "${mirror}" ]; then
             echo "::error::同步后上游与 Gitee 的 heads/tags 不一致"
             diff <(printf '%s\n' "${upstream}") <(printf '%s\n' "${mirror}") || true
